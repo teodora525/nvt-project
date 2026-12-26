@@ -97,9 +97,10 @@ END $$;
 CREATE INDEX IF NOT EXISTS idx_users_first_name_trgm ON users USING gin (lower(first_name) gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_users_last_name_trgm ON users USING gin (lower(last_name) gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_users_email_trgm ON users USING gin (lower(email) gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
-CREATE INDEX IF NOT EXISTS idx_users_active ON users (active);
-CREATE INDEX IF NOT EXISTS idx_users_created_at ON users (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_users_created_at_id ON users (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_users_role_active_created_at_id ON users (role, active, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_users_inactive_created_at_id ON users (created_at DESC, id DESC) WHERE active = false;
+CREATE INDEX IF NOT EXISTS idx_users_admin_created_at_id ON users (created_at DESC, id DESC) WHERE role = 'ROLE_ADMIN';
 
 -- Update query planner statistics
 ANALYZE users;

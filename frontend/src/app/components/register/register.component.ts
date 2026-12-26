@@ -1,7 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { switchMap, map } from 'rxjs/operators';
 import { AuthService } from '../../services/auth.service';
 
 @Component({
@@ -98,10 +99,10 @@ import { AuthService } from '../../services/auth.service';
                 <p class="upload-status">⏳ Slanje slike na MinIO storage...</p>
               }
 
-              @if (formData.profilePictureUrl) {
+              @if (previewUrl) {
                 <div class="image-preview">
-                  <img [src]="formData.profilePictureUrl" alt="Preview" />
-                  <span class="preview-ok">✓ Slika uspešno okačena na MinIO</span>
+                  <img [src]="previewUrl" alt="Preview" />
+                  <span class="preview-ok">✓ Slika izabrana (biće otpremljena pri registraciji)</span>
                 </div>
               }
             </div>
@@ -168,10 +169,12 @@ import { AuthService } from '../../services/auth.service';
 
             <button
               type="submit"
-              [disabled]="loading || uploadingImage || !formData.profilePictureUrl || !regForm.form.valid"
+              [disabled]="loading || uploadingImage || !selectedFile || !regForm.form.valid"
               class="btn-submit"
             >
-              @if (loading) {
+              @if (uploadingImage) {
+                Otpremanje slike...
+              } @else if (loading) {
                 Registracija u toku...
               } @else {
                 Registruj se
@@ -349,7 +352,7 @@ import { AuthService } from '../../services/auth.service';
     }
   `]
 })
-export class RegisterComponent {
+export class RegisterComponent implements OnDestroy {
   formData = {
     firstName: '',
     lastName: '',
@@ -362,6 +365,8 @@ export class RegisterComponent {
     cvv: ''
   };
 
+  selectedFile: File | null = null;
+  previewUrl: string | null = null;
   uploadingImage = false;
   loading = false;
   errorMessage = '';
@@ -369,53 +374,82 @@ export class RegisterComponent {
 
   constructor(private authService: AuthService) {}
 
+  ngOnDestroy(): void {
+    this.revokePreviewUrl();
+  }
+
+  private revokePreviewUrl(): void {
+    if (this.previewUrl) {
+      URL.revokeObjectURL(this.previewUrl);
+      this.previewUrl = null;
+    }
+  }
+
   onFileSelected(event: any): void {
-    const file: File = event.target.files[0];
+    const file: File | undefined = event.target.files?.[0];
+    this.revokePreviewUrl();
+    this.selectedFile = null;
+    this.formData.profilePictureUrl = '';
+
     if (!file) return;
 
-    this.uploadingImage = true;
-    this.errorMessage = '';
+    if (!file.type.startsWith('image/')) {
+      this.errorMessage = 'Molimo izaberite validnu sliku (JPG, PNG, WEBP, GIF).';
+      return;
+    }
 
-    // Step 1: Request presigned URL from backend
-    this.authService.getPresignedUrl(file.name).subscribe({
-      next: (res) => {
-        // Step 2: Upload directly to MinIO
-        this.authService.uploadImageToMinio(res.uploadUrl, file).subscribe({
-          next: () => {
-            this.formData.profilePictureUrl = res.fileUrl;
-            this.uploadingImage = false;
-          },
-          error: (uploadErr) => {
-            console.error('MinIO upload error', uploadErr);
-            this.errorMessage = 'Neuspešan upload slike na storage.';
-            this.uploadingImage = false;
-          }
-        });
-      },
-      error: (presignedErr) => {
-        console.error('Presigned URL error', presignedErr);
-        this.errorMessage = 'Neuspešno dobavljanje linka za upload slike.';
-        this.uploadingImage = false;
-      }
-    });
+    const maxSizeBytes = 5 * 1024 * 1024;
+    if (file.size > maxSizeBytes) {
+      this.errorMessage = 'Profilna slika ne sme biti veća od 5MB.';
+      return;
+    }
+
+    this.errorMessage = '';
+    this.selectedFile = file;
+    this.previewUrl = URL.createObjectURL(file);
   }
 
   onRegister(): void {
+    if (!this.selectedFile) {
+      this.errorMessage = 'Profilna slika je obavezna.';
+      return;
+    }
+
     this.errorMessage = '';
+    this.uploadingImage = true;
     this.loading = true;
 
-    this.authService.register(this.formData).subscribe({
+    const fileToUpload = this.selectedFile;
+
+    // Step 1: Request presigned PUT URL (temp/ prefix) from backend
+    // Step 2: Upload directly to MinIO (bypasses Spring Boot)
+    // Step 3: Submit registration; backend promotes temp/ -> profiles/ atomically with DB commit
+    this.authService.getPresignedUrl(fileToUpload.name).pipe(
+      switchMap((presigned) =>
+        this.authService.uploadImageToMinio(presigned.uploadUrl, fileToUpload).pipe(
+          map(() => presigned.fileUrl)
+        )
+      ),
+      switchMap((fileUrl) => {
+        this.uploadingImage = false;
+        this.formData.profilePictureUrl = fileUrl;
+        return this.authService.register(this.formData);
+      })
+    ).subscribe({
       next: (res) => {
+        this.uploadingImage = false;
         this.loading = false;
+        this.revokePreviewUrl();
         this.successMessage = res.message || 'Registracija uspešna! Aktivacioni link je poslat na vaš email.';
       },
       error: (err) => {
+        this.uploadingImage = false;
         this.loading = false;
         if (err.error && typeof err.error === 'object') {
           const firstKey = Object.keys(err.error)[0];
           this.errorMessage = err.error[firstKey] || 'Greška pri registraciji.';
         } else {
-          this.errorMessage = 'Greška pri registraciji.';
+          this.errorMessage = 'Greška pri otpremanju slike ili registraciji.';
         }
       }
     });

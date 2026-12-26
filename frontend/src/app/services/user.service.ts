@@ -14,14 +14,13 @@ export interface UserSummary {
   maskedCardNumber: string;
 }
 
-export interface Page<T> {
+export interface CursorPage<T> {
   content: T[];
-  totalElements: number;
-  totalPages: number;
   size: number;
-  number: number;
-  first: boolean;
-  last: boolean;
+  hasNext: boolean;
+  nextCursorCreatedAt: string | null;
+  nextCursorId: number | null;
+  estimatedTotal: number | null;
 }
 
 @Injectable({
@@ -32,10 +31,15 @@ export class UserService {
 
   constructor(private http: HttpClient) {}
 
-  searchUsers(search?: string, role?: string, active?: boolean | null, page: number = 0, size: number = 10): Observable<Page<UserSummary>> {
-    let params = new HttpParams()
-      .set('page', page.toString())
-      .set('size', size.toString());
+  searchUsers(
+    search?: string,
+    role?: string,
+    active?: boolean | null,
+    cursorCreatedAt?: string | null,
+    cursorId?: number | null,
+    size: number = 10
+  ): Observable<CursorPage<UserSummary>> {
+    let params = new HttpParams().set('size', size.toString());
 
     if (search && search.trim() !== '') {
       params = params.set('search', search.trim());
@@ -46,7 +50,12 @@ export class UserService {
     if (active !== null && active !== undefined) {
       params = params.set('active', active.toString());
     }
+    if (cursorCreatedAt && cursorId !== null && cursorId !== undefined) {
+      params = params
+        .set('cursorCreatedAt', cursorCreatedAt)
+        .set('cursorId', cursorId.toString());
+    }
 
-    return this.http.get<Page<UserSummary>>(this.apiUrl, { params });
+    return this.http.get<CursorPage<UserSummary>>(this.apiUrl, { params });
   }
 }
