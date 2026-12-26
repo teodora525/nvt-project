@@ -2,7 +2,11 @@ import { HttpInterceptorFn } from '@angular/common/http';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = localStorage.getItem('token');
-  if (token && !req.url.includes('minio')) {
+  const isBackendApiRequest =
+    req.url.startsWith('http://localhost:8080/api') ||
+    req.url.startsWith('/api');
+
+  if (token && isBackendApiRequest) {
     const authReq = req.clone({
       setHeaders: {
         Authorization: `Bearer ${token}`

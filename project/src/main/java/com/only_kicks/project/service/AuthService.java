@@ -13,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -27,23 +29,32 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EmailService emailService;
+    private final MinioService minioService;
 
     @Transactional
     public void register(RegisterRequestDto request) {
-        Optional<User> existingUserOpt = userRepository.findByEmail(request.getEmail());
+        String normalizedEmail = request.getEmail().toLowerCase().trim();
+        Optional<User> existingUserOpt = userRepository.findByEmail(normalizedEmail);
+
+        if (existingUserOpt.isPresent() && existingUserOpt.get().isActive()) {
+            if (minioService.isTempObjectUrl(request.getProfilePictureUrl())) {
+                minioService.deleteObjectByUrl(request.getProfilePictureUrl());
+            }
+            throw new IllegalArgumentException("Korisnik sa ovom email adresom već postoji i aktivan je.");
+        }
+
+        String oldProfilePictureUrl = existingUserOpt.map(User::getProfilePictureUrl).orElse(null);
+        String permanentPictureUrl = minioService.promoteTempObject(request.getProfilePictureUrl(), "profiles");
+        boolean promotedNewObject = !permanentPictureUrl.equals(request.getProfilePictureUrl());
 
         User user;
         if (existingUserOpt.isPresent()) {
-            User existing = existingUserOpt.get();
-            if (existing.isActive()) {
-                throw new IllegalArgumentException("Korisnik sa ovom email adresom već postoji i aktivan je.");
-            }
             // If user previously registered but never activated (prevent permanent lockout)
-            user = existing;
+            user = existingUserOpt.get();
             user.setFirstName(request.getFirstName());
             user.setLastName(request.getLastName());
             user.setPassword(passwordEncoder.encode(request.getPassword()));
-            user.setProfilePictureUrl(request.getProfilePictureUrl());
+            user.setProfilePictureUrl(permanentPictureUrl);
             if (user.getCreditCard() != null) {
                 user.getCreditCard().setCardNumber(request.getCardNumber());
                 user.getCreditCard().setCardHolder(request.getCardHolder());
@@ -67,11 +78,11 @@ public class AuthService {
                     .build();
 
             user = User.builder()
-                    .email(request.getEmail().toLowerCase().trim())
+                    .email(normalizedEmail)
                     .password(passwordEncoder.encode(request.getPassword()))
                     .firstName(request.getFirstName())
                     .lastName(request.getLastName())
-                    .profilePictureUrl(request.getProfilePictureUrl())
+                    .profilePictureUrl(permanentPictureUrl)
                     .role(Role.ROLE_USER)
                     .active(false)
                     .creditCard(card)
@@ -84,9 +95,32 @@ public class AuthService {
 
         userRepository.save(user);
 
-        // Send activation email asynchronously
-        emailService.sendActivationEmail(user.getEmail(), activationToken);
-        log.info("Korisnik registrovan: {}, poslat aktivacioni mejl", user.getEmail());
+        final String finalEmail = user.getEmail();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    emailService.sendActivationEmail(finalEmail, activationToken);
+                    if (oldProfilePictureUrl != null && !oldProfilePictureUrl.equals(permanentPictureUrl)) {
+                        minioService.deleteObjectByUrl(oldProfilePictureUrl);
+                    }
+                    log.info("Korisnik registrovan (commit uspešan): {}, poslat aktivacioni mejl", finalEmail);
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED && promotedNewObject) {
+                        minioService.deleteObjectByUrl(permanentPictureUrl);
+                        log.warn("Rollback registracije za {}, obrisana promotovana slika iz MinIO-a", finalEmail);
+                    }
+                }
+            });
+        } else {
+            emailService.sendActivationEmail(finalEmail, activationToken);
+            if (oldProfilePictureUrl != null && !oldProfilePictureUrl.equals(permanentPictureUrl)) {
+                minioService.deleteObjectByUrl(oldProfilePictureUrl);
+            }
+        }
     }
 
     @Transactional

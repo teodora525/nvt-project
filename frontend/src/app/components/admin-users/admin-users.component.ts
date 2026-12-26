@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { UserService, UserSummary, Page } from '../../services/user.service';
+import { UserService, UserSummary, CursorPage } from '../../services/user.service';
 
 @Component({
   selector: 'app-admin-users',
@@ -108,25 +108,28 @@ import { UserService, UserSummary, Page } from '../../services/user.service';
             </table>
           </div>
 
-          <!-- Pagination -->
+          <!-- Keyset (Cursor) Pagination -->
           <div class="pagination-bar">
             <div class="pagination-info">
-              Prikazano <strong>{{ usersPage.content.length }}</strong> od ukupno <strong>{{ usersPage.totalElements }}</strong> korisnika
-              (Stranica {{ usersPage.number + 1 }} od {{ usersPage.totalPages }})
+              Prikazano <strong>{{ usersPage.content.length }}</strong> korisnika
+              (Stranica <strong>{{ pageIndex + 1 }}</strong>)
+              @if (usersPage.estimatedTotal !== null) {
+                <span> • ~{{ usersPage.estimatedTotal | number }} ukupno u bazi</span>
+              }
             </div>
 
             <div class="pagination-buttons">
               <button
-                (click)="changePage(currentPage - 1)"
-                [disabled]="usersPage.first"
+                (click)="previousPage()"
+                [disabled]="pageIndex === 0 || loading"
                 class="btn-page"
               >
                 Prethodna
               </button>
-              <span class="page-number">{{ currentPage + 1 }}</span>
+              <span class="page-number">{{ pageIndex + 1 }}</span>
               <button
-                (click)="changePage(currentPage + 1)"
-                [disabled]="usersPage.last"
+                (click)="nextPage()"
+                [disabled]="!usersPage.hasNext || loading"
                 class="btn-page"
               >
                 Sledeća
@@ -369,9 +372,10 @@ export class AdminUsersComponent implements OnInit {
   role = 'ALL';
   activeFilter = 'ALL';
 
-  currentPage = 0;
   pageSize = 10;
-  usersPage: Page<UserSummary> | null = null;
+  pageIndex = 0;
+  cursorStack: Array<{ createdAt: string | null; id: number | null }> = [{ createdAt: null, id: null }];
+  usersPage: CursorPage<UserSummary> | null = null;
   loading = false;
 
   constructor(private userService: UserService) {}
@@ -387,11 +391,14 @@ export class AdminUsersComponent implements OnInit {
     if (this.activeFilter === 'true') activeParam = true;
     if (this.activeFilter === 'false') activeParam = false;
 
+    const currentCursor = this.cursorStack[this.pageIndex] ?? { createdAt: null, id: null };
+
     this.userService.searchUsers(
       this.search,
       this.role,
       activeParam,
-      this.currentPage,
+      currentCursor.createdAt,
+      currentCursor.id,
       this.pageSize
     ).subscribe({
       next: (page) => {
@@ -406,7 +413,8 @@ export class AdminUsersComponent implements OnInit {
   }
 
   applyFilters(): void {
-    this.currentPage = 0;
+    this.pageIndex = 0;
+    this.cursorStack = [{ createdAt: null, id: null }];
     this.loadUsers();
   }
 
@@ -414,12 +422,28 @@ export class AdminUsersComponent implements OnInit {
     this.search = '';
     this.role = 'ALL';
     this.activeFilter = 'ALL';
-    this.currentPage = 0;
+    this.pageIndex = 0;
+    this.cursorStack = [{ createdAt: null, id: null }];
     this.loadUsers();
   }
 
-  changePage(newPage: number): void {
-    this.currentPage = newPage;
+  nextPage(): void {
+    if (!this.usersPage?.hasNext || !this.usersPage.nextCursorCreatedAt || this.usersPage.nextCursorId === null) {
+      return;
+    }
+    this.pageIndex++;
+    this.cursorStack[this.pageIndex] = {
+      createdAt: this.usersPage.nextCursorCreatedAt,
+      id: this.usersPage.nextCursorId
+    };
+    this.loadUsers();
+  }
+
+  previousPage(): void {
+    if (this.pageIndex === 0) {
+      return;
+    }
+    this.pageIndex--;
     this.loadUsers();
   }
 }

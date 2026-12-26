@@ -1,16 +1,16 @@
 package com.only_kicks.project.controller;
 
+import com.only_kicks.project.dto.CursorPageDto;
 import com.only_kicks.project.dto.UserDto;
 import com.only_kicks.project.model.Role;
 import com.only_kicks.project.service.UserService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/admin/users")
@@ -21,12 +21,15 @@ public class AdminUserController {
     private final UserService userService;
 
     @GetMapping
-    public ResponseEntity<Page<UserDto>> searchUsers(
+    public ResponseEntity<CursorPageDto<UserDto>> searchUsers(
             @RequestParam(value = "search", required = false) String search,
             @RequestParam(value = "role", required = false) Role role,
             @RequestParam(value = "active", required = false) Boolean active,
-            @PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+            @RequestParam(value = "cursorCreatedAt", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime cursorCreatedAt,
+            @RequestParam(value = "cursorId", required = false) Long cursorId,
+            @RequestParam(value = "size", defaultValue = "10") int size
     ) {
-        return ResponseEntity.ok(userService.searchUsers(search, role, active, pageable));
+        return ResponseEntity.ok(userService.searchUsers(search, role, active, cursorCreatedAt, cursorId, size));
     }
 }
