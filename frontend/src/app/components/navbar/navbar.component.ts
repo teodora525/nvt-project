@@ -17,12 +17,18 @@ import { AuthService } from '../../services/auth.service';
             <a routerLink="/login" routerLinkActive="active" class="nav-item">Prijava</a>
             <a routerLink="/register" routerLinkActive="active" class="btn-primary">Registracija</a>
           } @else {
+            <a routerLink="/sneakers" routerLinkActive="active" class="nav-item">
+              👟 Patike
+            </a>
             @if (auth.isAdmin()) {
-              <a routerLink="/admin/users" routerLinkActive="active" class="nav-item">
-                👥 Pretraga Korisnika
+              <a routerLink="/admin/sneakers" routerLinkActive="active" class="nav-item">
+                🛠️ Admin Patike
               </a>
               <a routerLink="/admin/factories" routerLinkActive="active" class="nav-item">
                 🏭 Fabrike
+              </a>
+              <a routerLink="/admin/users" routerLinkActive="active" class="nav-item">
+                👥 Korisnici
               </a>
             }
 
