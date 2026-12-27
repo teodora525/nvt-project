@@ -3,10 +3,11 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SneakerDetail, SneakerService } from '../../services/sneaker.service';
 import { AuthService } from '../../services/auth.service';
+import { SneakerCommentsComponent } from '../sneaker-comments/sneaker-comments.component';
 
 @Component({
   selector: 'app-sneaker-detail',
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, SneakerCommentsComponent],
   template: `
     <div class="detail-container">
       <div class="top-bar">
@@ -119,6 +120,8 @@ import { AuthService } from '../../services/auth.service';
             }
           </div>
         </div>
+
+        <app-sneaker-comments [sneakerId]="sneaker.id" />
       }
     </div>
   `,

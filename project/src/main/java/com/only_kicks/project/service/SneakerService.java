@@ -317,6 +317,9 @@ public class SneakerService {
                 .setParameter("id", id)
                 .getResultList();
 
+        entityManager.createNativeQuery("DELETE FROM comments WHERE sneaker_id = :id")
+                .setParameter("id", id)
+                .executeUpdate();
         entityManager.createNativeQuery("DELETE FROM sneaker_sizes WHERE sneaker_id = :id")
                 .setParameter("id", id)
                 .executeUpdate();
