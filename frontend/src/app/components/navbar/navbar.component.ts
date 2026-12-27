@@ -21,6 +21,9 @@ import { AuthService } from '../../services/auth.service';
               <a routerLink="/admin/users" routerLinkActive="active" class="nav-item">
                 👥 Pretraga Korisnika
               </a>
+              <a routerLink="/admin/factories" routerLinkActive="active" class="nav-item">
+                🏭 Fabrike
+              </a>
             }
 
             <div class="user-profile">
