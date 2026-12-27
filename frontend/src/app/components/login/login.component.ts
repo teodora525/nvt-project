@@ -172,7 +172,7 @@ export class LoginComponent {
         if (user.role === 'ROLE_ADMIN') {
           this.router.navigate(['/admin/users']);
         } else {
-          this.router.navigate(['/']);
+          this.router.navigate(['/sneakers']);
         }
       },
       error: (err) => {

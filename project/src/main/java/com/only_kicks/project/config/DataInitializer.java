@@ -1,8 +1,10 @@
 package com.only_kicks.project.config;
 
 import com.only_kicks.project.model.CreditCard;
+import com.only_kicks.project.model.Manufacturer;
 import com.only_kicks.project.model.Role;
 import com.only_kicks.project.model.User;
+import com.only_kicks.project.repository.ManufacturerRepository;
 import com.only_kicks.project.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,18 +12,36 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class DataInitializer implements CommandLineRunner {
 
+    private static final List<String> DEFAULT_MANUFACTURERS = List.of(
+            "Nike", "Adidas", "New Balance", "Puma", "Converse",
+            "Vans", "Reebok", "ASICS", "Jordan", "Under Armour"
+    );
+
     private final UserRepository userRepository;
+    private final ManufacturerRepository manufacturerRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
     public void run(String... args) {
         createAdminIfNotExists("admin@onlykicks.com", "Admin", "Glavni");
         createAdminIfNotExists("admin2@onlykicks.com", "Admin", "Pomocni");
+        seedDefaultManufacturers();
+    }
+
+    private void seedDefaultManufacturers() {
+        for (String name : DEFAULT_MANUFACTURERS) {
+            if (!manufacturerRepository.existsByNameIgnoreCase(name)) {
+                manufacturerRepository.save(Manufacturer.builder().name(name).build());
+                log.info("Kreiran podrazumevani proizvođač patika: {}", name);
+            }
+        }
     }
 
     private void createAdminIfNotExists(String email, String firstName, String lastName) {

@@ -19,9 +19,11 @@ import io.minio.messages.Status;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -209,6 +211,20 @@ public class MinioService {
             log.info("Deleted MinIO object: {}", objectKey);
         } catch (Exception e) {
             log.warn("Failed to delete MinIO object '{}': {}", objectKey, e.getMessage());
+        }
+    }
+
+    /**
+     * Asynchronously removes multiple MinIO objects (e.g. after sneaker edit/delete commit or rollback)
+     * so BLOB cleanup never blocks the main HTTP request thread.
+     */
+    @Async
+    public void deleteObjectsByUrlsAsync(Collection<String> fileUrls) {
+        if (fileUrls == null || fileUrls.isEmpty()) {
+            return;
+        }
+        for (String url : fileUrls) {
+            deleteObjectByUrl(url);
         }
     }
 
